@@ -1,0 +1,28 @@
+# === 認証情報（絶対にコミットしない） ===
+credentials.json
+credentials*.json
+token.json
+token*.json
+*.pem
+*.key
+secrets.toml
+.env
+.env.*
+service_account*.json
+
+# === 実行環境 ===
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.pyc
+
+# === 実行時生成物 ===
+*.log
+user_data*/
+report_explore/
+screenshots/
+debug_*
+*.zip
+*.csv
+.DS_Store

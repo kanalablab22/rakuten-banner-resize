@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>楽天バナーリサイズツール（中央クロップ＋〜1950KB）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23f4ede4'/%3E%3Crect x='20' y='35' width='60' height='30' rx='3' fill='none' stroke='%238b6f4d' stroke-width='3'/%3E%3Cpath d='M35 50 L50 50 M65 50 L50 50' stroke='%23bf0000' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M35 47 L32 50 L35 53 M65 47 L68 50 L65 53' fill='none' stroke='%23bf0000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    background: linear-gradient(135deg, #f4ede4 0%, #e8dcc8 100%);
+    margin: 0; padding: 30px; color: #3a2e22; min-height: 100vh;
+  }
+  .container { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: 1px; }
+  .sub { color: #7d6e5b; font-size: 13px; margin-bottom: 24px; }
+  .card {
+    background: #fff; border-radius: 14px; padding: 26px;
+    box-shadow: 0 4px 24px rgba(120, 90, 50, 0.1);
+  }
+  button {
+    background: #8b6f4d; color: #fff; border: none; padding: 10px 20px;
+    border-radius: 6px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: 0.2s; font-family: inherit;
+  }
+  button:hover { background: #6b5538; }
+  button.secondary { background: #fff; color: #8b6f4d; border: 1.5px solid #c8b48f; }
+  button.secondary:hover { background: #faf6ed; }
+  .drop-zone {
+    border: 2px dashed #c8b48f; border-radius: 10px;
+    padding: 28px 20px; text-align: center;
+    background: #fdfaf4; cursor: pointer; transition: 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+  }
+  .drop-zone p { margin: 0 !important; }
+  .drop-zone.dragover { background: #f4ede4; border-color: #8b6f4d; transform: scale(1.01); }
+  .settings { display:flex; gap:16px; align-items:center; margin: 14px 0 0; padding:10px 14px; background:#faf6ed; border-radius:8px; flex-wrap:wrap; font-size:13px; color:#6b5a44; }
+  .settings input[type=number] { width:80px; padding:4px 8px; border:1px solid #d8c7ad; border-radius:4px; font-size:13px; font-family:inherit; }
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: #3a2e22; color: #fff; padding: 12px 24px; border-radius: 24px;
+    font-size: 13px; opacity: 0; transition: 0.3s; pointer-events: none;
+    max-width: 80%; text-align: center;
+  }
+  .toast.show { opacity: 1; }
+  .result-list { margin-top: 18px; }
+  .result-item {
+    display: flex; gap: 12px; align-items: center;
+    padding: 12px; background: #fdfaf4; border-radius: 8px; margin-bottom: 8px;
+    border: 1px solid #f0e6d4;
+  }
+  .result-item .thumb { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; background:#eee; flex-shrink:0; }
+  .result-item .info { flex: 1; overflow: hidden; }
+  .result-item .name { font-size: 13px; font-weight: 600; color: #3a2e22; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .result-item .stats { font-size: 11px; color: #7d6e5b; margin-top: 2px; }
+  .result-item a.dl { background:#8b6f4d; color:#fff; padding:6px 12px; border-radius:5px; font-size:12px; text-decoration:none; font-weight:600; flex-shrink:0; }
+  .result-item a.dl:hover { background:#6b5538; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:600; margin-left:6px; }
+  .badge.ok { background:#e8f5e0; color:#4a7c2a; }
+  .badge.warn { background:#fff3d9; color:#8b6f1d; }
+  .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  .progress { height:4px; background:#f0e6d4; border-radius:2px; overflow:hidden; margin-top:12px; display:none; }
+  .progress.active { display:block; }
+  .progress-bar { height:100%; background:#8b6f4d; width:0%; transition: width 0.2s; }
+
+  /* ==== サイズ選択モーダル ==== */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(58,46,34,0.55);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal {
+    background: #fff; border-radius: 14px; padding: 28px;
+    max-width: 480px; width: 90%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  .modal h2 { margin: 0 0 6px; font-size: 18px; color: #3a2e22; }
+  .modal .modal-sub { font-size: 12px; color: #7d6e5b; margin-bottom: 18px; }
+  .size-options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .size-option {
+    border: 2px solid #e8dcc8; border-radius: 10px; padding: 14px 16px;
+    cursor: pointer; transition: 0.15s; background: #fdfaf4;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .size-option:hover { border-color: #8b6f4d; background: #faf6ed; }
+  .size-option.active { border-color: #8b6f4d; background: #f4ede4; }
+  .size-option .preview-box { background: #c8b48f; border-radius: 2px; flex-shrink: 0; }
+  .size-option .label { font-weight: 600; font-size: 14px; color: #3a2e22; }
+  .size-option .desc { font-size: 11px; color: #7d6e5b; margin-top: 2px; }
+  .custom-inputs { display: none; gap: 8px; align-items: center; margin-top: 10px; padding: 12px; background:#faf6ed; border-radius: 8px; font-size: 13px; }
+  .custom-inputs.show { display: flex; }
+  .custom-inputs input { width: 90px; padding: 6px 10px; border:1px solid #d8c7ad; border-radius:4px; font-size:13px; font-family:inherit; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
+
+  /* ==== 手動調整モーダル ==== */
+  .adjust-modal { max-width: 720px; }
+  .adjust-stage {
+    position: relative; width: 100%; background: #2a2218;
+    border-radius: 8px; overflow: hidden; margin: 14px 0;
+    user-select: none; touch-action: none;
+  }
+  .adjust-stage canvas { display: block; width: 100%; height: auto; cursor: grab; }
+  .adjust-stage canvas:active { cursor: grabbing; }
+  .adjust-controls { display: flex; align-items: center; gap: 14px; font-size: 13px; color: #6b5a44; padding: 10px 14px; background:#faf6ed; border-radius: 8px; flex-wrap: wrap; }
+  .adjust-controls input[type=range] { flex: 1; min-width: 160px; accent-color: #8b6f4d; }
+  .adjust-info { font-size: 11px; color: #7d6e5b; margin-top: 6px; text-align: center; }
+  .file-progress { font-size: 12px; color: #8b6f4d; font-weight: 600; }
+  .color-presets { display: flex; gap: 6px; }
+  .color-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #d8c7ad; cursor: pointer; padding: 0; transition: 0.15s; }
+  .color-swatch:hover { transform: scale(1.1); }
+  .color-swatch.active { border-color: #3a2e22; border-width: 3px; box-shadow: 0 0 0 2px #fff inset; }
+  .transparent-swatch { background: repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 50% / 10px 10px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🖼 楽天バナーリサイズツール</h1>
+  <div class="sub">画像を <strong>1440×280</strong> / <strong>1600×900</strong> 等にリサイズ＋楽天RMS用に <strong>1950KB以下</strong> に圧縮</div>
+
+  <div class="card">
+    <div class="settings">
+      <span>🎯 ファイルサイズ上限</span>
+      <input type="number" id="targetKB" value="1950" min="100" max="10000" step="50">
+      <span>KB以下</span>
+      <span style="color:#c8b48f;">｜</span>
+      <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+        <input type="checkbox" id="manualAdjust" checked style="width:16px; height:16px; cursor:pointer;">
+        <strong>1枚ずつ手動で位置調整する</strong>（OFFなら中央クロップで自動処理）
+      </label>
+    </div>
+    <div class="settings" style="margin-top:8px;">
+      <span>📝 ファイル名の先頭</span>
+      <input type="text" id="filenamePrefix" value="re_" placeholder="例: mara0509_ / 空欄でもOK" style="flex:1; min-width:160px; padding:4px 8px; border:1px solid #d8c7ad; border-radius:4px; font-size:13px; font-family:inherit;">
+      <div style="display:flex; gap:4px;">
+        <button type="button" class="prefix-btn secondary" data-prefix="re_" style="padding:4px 10px; font-size:12px;">re_</button>
+        <button type="button" class="prefix-btn secondary" data-prefix="new_" style="padding:4px 10px; font-size:12px;">new_</button>
+        <button type="button" class="prefix-btn secondary" data-prefix="" style="padding:4px 10px; font-size:12px;">クリア</button>
+      </div>
+    </div>
+
+    <div id="dropZone" class="drop-zone" style="margin-top:14px;">
+      <span style="font-size: 28px;">📥</span>
+      <p><strong style="font-size: 14px;">ここに画像をドラッグ＆ドロップ</strong> <span style="font-size: 12px; color:#a89878;">またはクリックで選択（複数枚OK）</span></p>
+      <input type="file" id="fileInput" accept="image/*" multiple style="display:none;">
+    </div>
+
+    <div id="progress" class="progress"><div id="progressBar" class="progress-bar"></div></div>
+
+    <div id="resultList" class="result-list"></div>
+
+    <div class="actions" id="actionBox" style="display:none;">
+      <button onclick="downloadAll()">📦 全部まとめてZIPで保存</button>
+      <button class="secondary" onclick="reset()">🔄 リセット</button>
+    </div>
+  </div>
+
+  <div class="sub" style="margin-top:18px; text-align:center; font-size:11px;">
+    画像はブラウザ内だけで処理されます（どこにもアップロードされません）✨
+  </div>
+</div>
+
+<!-- サイズ選択モーダル -->
+<div id="sizeModal" class="modal-backdrop">
+  <div class="modal">
+    <h2>📐 リサイズするサイズを選んでください</h2>
+    <div class="modal-sub" id="modalSub">何枚の画像にこのサイズを適用します</div>
+
+    <div class="size-options">
+      <div class="size-option" data-w="1440" data-h="280">
+        <div class="preview-box" style="width:72px; height:14px;"></div>
+        <div>
+          <div class="label">1440 × 280 px</div>
+          <div class="desc">楽天バナー（横長）</div>
+        </div>
+      </div>
+      <div class="size-option" data-w="1080" data-h="210">
+        <div class="preview-box" style="width:72px; height:14px;"></div>
+        <div>
+          <div class="label">1080 × 210 px</div>
+          <div class="desc">楽天バナー（横長・小）</div>
+        </div>
+      </div>
+      <div class="size-option" data-w="1600" data-h="900">
+        <div class="preview-box" style="width:64px; height:36px;"></div>
+        <div>
+          <div class="label">1600 × 900 px</div>
+          <div class="desc">楽天バナー（16:9）</div>
+        </div>
+      </div>
+      <div class="size-option" data-w="custom" data-h="custom">
+        <div class="preview-box" style="width:50px; height:32px; border:2px dashed #8b6f4d; background:transparent;"></div>
+        <div>
+          <div class="label">カスタムサイズ</div>
+          <div class="desc">自分で幅・高さを指定</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="customInputs" class="custom-inputs">
+      <span>幅</span>
+      <input type="number" id="customW" value="1200" min="1">
+      <span>×</span>
+      <span>高さ</span>
+      <input type="number" id="customH" value="800" min="1">
+      <span>px</span>
+    </div>
+
+    <div class="modal-actions">
+      <button class="secondary" onclick="cancelModal()">キャンセル</button>
+      <button onclick="confirmSize()">この設定で実行</button>
+    </div>
+  </div>
+</div>
+
+<!-- 手動調整モーダル -->
+<div id="adjustModal" class="modal-backdrop">
+  <div class="modal adjust-modal">
+    <h2>✂️ 切り抜き位置を調整してください</h2>
+    <div class="modal-sub">
+      <span class="file-progress" id="adjustProgress">1 / 1 枚目</span>
+      ｜ <span id="adjustFileName"></span>
+    </div>
+
+    <div class="adjust-stage" id="adjustStage">
+      <canvas id="adjustCanvas"></canvas>
+    </div>
+
+    <div class="adjust-controls">
+      <span>🔍 ズーム</span>
+      <input type="range" id="zoomSlider" min="30" max="400" value="100" step="1">
+      <span id="zoomLabel" style="min-width:42px;">100%</span>
+      <button class="secondary" style="padding:5px 12px; font-size:12px;" onclick="resetAdjust()">↺ リセット</button>
+    </div>
+    <div class="adjust-controls" style="margin-top:8px;">
+      <span>🎨 余白の色</span>
+      <div class="color-presets">
+        <button type="button" class="color-swatch active" data-color="#ffffff" style="background:#fff;" title="白"></button>
+        <button type="button" class="color-swatch" data-color="#000000" style="background:#000;" title="黒"></button>
+        <button type="button" class="color-swatch" data-color="#f4ede4" style="background:#f4ede4;" title="ベージュ"></button>
+        <button type="button" class="color-swatch" data-color="#fce4ec" style="background:#fce4ec;" title="ピンク"></button>
+        <button type="button" class="color-swatch" data-color="#bf0000" style="background:#bf0000;" title="楽天レッド"></button>
+        <button type="button" class="color-swatch transparent-swatch" data-color="transparent" title="透明（PNG出力）"></button>
+      </div>
+      <input type="color" id="customColor" value="#ffffff" style="width:36px; height:28px; border:1px solid #d8c7ad; border-radius:4px; cursor:pointer; padding:0;">
+      <button type="button" id="autoBlendBtn" class="secondary" style="padding:5px 12px; font-size:12px;" title="画像の端の色を拾って馴染ませる">✨ 馴染ませ</button>
+      <span id="colorLabel" style="font-size:11px; color:#7d6e5b;">白</span>
+    </div>
+    <div class="adjust-info">画像をドラッグして位置を動かせます。スライダーでズーム調整 🖼</div>
+
+    <div class="modal-actions">
+      <button class="secondary" onclick="skipAdjust()">この画像をスキップ</button>
+      <button onclick="applyAdjust()">この位置で書き出す</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const results = [];
+let pendingFiles = [];
+let selectedSize = null;
+
+function showToast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+const dropZone = $('dropZone'), fileInput = $('fileInput');
+dropZone.onclick = () => fileInput.click();
+fileInput.onchange = e => prepareFiles(e.target.files);
+['dragenter','dragover'].forEach(ev => dropZone.addEventListener(ev, e => {
+  e.preventDefault(); dropZone.classList.add('dragover');
+}));
+['dragleave','drop'].forEach(ev => dropZone.addEventListener(ev, e => {
+  e.preventDefault(); dropZone.classList.remove('dragover');
+}));
+dropZone.addEventListener('drop', e => prepareFiles(e.dataTransfer.files));
+
+// ==== サイズ選択モーダル ====
+document.querySelectorAll('.size-option').forEach(opt => {
+  opt.addEventListener('click', () => {
+    document.querySelectorAll('.size-option').forEach(o => o.classList.remove('active'));
+    opt.classList.add('active');
+    const w = opt.dataset.w;
+    if (w === 'custom') {
+      $('customInputs').classList.add('show');
+    } else {
+      $('customInputs').classList.remove('show');
+    }
+  });
+});
+
+function prepareFiles(files) {
+  const arr = [...files].filter(f => f.type.startsWith('image/'));
+  if (!arr.length) { showToast('画像ファイルを選んでください'); return; }
+  pendingFiles = arr;
+  $('modalSub').textContent = `${arr.length}枚の画像にこのサイズを適用します`;
+  // デフォルトで1440x280を選択
+  document.querySelectorAll('.size-option').forEach(o => o.classList.remove('active'));
+  document.querySelectorAll('.size-option')[0].classList.add('active');
+  $('customInputs').classList.remove('show');
+  $('sizeModal').classList.add('show');
+  // input reset（同じファイル再選択できるように）
+  fileInput.value = '';
+}
+
+function cancelModal() {
+  $('sizeModal').classList.remove('show');
+  pendingFiles = [];
+}
+
+function confirmSize() {
+  const active = document.querySelector('.size-option.active');
+  if (!active) { showToast('サイズを選んでください'); return; }
+  let w, h;
+  if (active.dataset.w === 'custom') {
+    w = parseInt($('customW').value, 10);
+    h = parseInt($('customH').value, 10);
+    if (!w || !h || w < 1 || h < 1) { showToast('幅と高さを入力してください'); return; }
+  } else {
+    w = parseInt(active.dataset.w, 10);
+    h = parseInt(active.dataset.h, 10);
+  }
+  selectedSize = { w, h };
+  $('sizeModal').classList.remove('show');
+  processFiles(pendingFiles);
+}
+
+// ==== ファイル処理 ====
+async function processFiles(files) {
+  $('progress').classList.add('active');
+  $('progressBar').style.width = '0%';
+
+  const manual = $('manualAdjust').checked;
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    try {
+      let result;
+      if (manual) {
+        result = await processFileManual(file, selectedSize.w, selectedSize.h, i + 1, files.length);
+        if (!result) { // スキップされた
+          $('progressBar').style.width = `${((i+1) / files.length * 100)}%`;
+          continue;
+        }
+      } else {
+        result = await processFile(file, selectedSize.w, selectedSize.h);
+      }
+      results.push(result);
+      renderResults();
+    } catch (err) {
+      results.push({ name: file.name, error: err.message || String(err) });
+      renderResults();
+    }
+    $('progressBar').style.width = `${((i+1) / files.length * 100)}%`;
+  }
+
+  setTimeout(() => $('progress').classList.remove('active'), 600);
+  $('actionBox').style.display = 'flex';
+  showToast(`処理が完了しましたよ ✨`);
+  pendingFiles = [];
+}
+
+// ==== 手動調整 ====
+let adjustState = null; // { img, targetW, targetH, scale, offsetX, offsetY, resolve, stageW, stageH, viewScale }
+let bgColor = '#ffffff'; // 余白色（'transparent' なら透過PNG出力）
+
+const COLOR_NAMES = {
+  '#ffffff': '白', '#000000': '黒', '#f4ede4': 'ベージュ',
+  '#fce4ec': 'ピンク', '#bf0000': '楽天レッド', 'transparent': '透明'
+};
+
+function setBgColor(color) {
+  bgColor = color;
+  document.querySelectorAll('.color-swatch').forEach(b => {
+    b.classList.toggle('active', b.dataset.color === color);
+  });
+  $('colorLabel').textContent = COLOR_NAMES[color] || color;
+  if (color !== 'transparent') $('customColor').value = color;
+  if (adjustState) drawAdjustPreview();
+}
+
+document.querySelectorAll('.color-swatch').forEach(btn => {
+  btn.addEventListener('click', () => setBgColor(btn.dataset.color));
+});
+$('customColor').addEventListener('input', e => {
+  document.querySelectorAll('.color-swatch').forEach(b => b.classList.remove('active'));
+  bgColor = e.target.value;
+  $('colorLabel').textContent = bgColor;
+  if (adjustState) drawAdjustPreview();
+});
+
+// ✨ 馴染ませ：画像の端の色を平均して背景色にする
+function autoBlend() {
+  if (!adjustState) { showToast('画像を読み込んでから使ってくださいね'); return; }
+  const { img } = adjustState;
+
+  // 端のピクセルをサンプリング（上下左右各辺）
+  const sampleCanvas = document.createElement('canvas');
+  const sw = Math.min(img.width, 200);
+  const sh = Math.min(img.height, 200);
+  sampleCanvas.width = sw;
+  sampleCanvas.height = sh;
+  const sctx = sampleCanvas.getContext('2d');
+  sctx.drawImage(img, 0, 0, sw, sh);
+  const data = sctx.getImageData(0, 0, sw, sh).data;
+
+  let r = 0, g = 0, b = 0, count = 0;
+  const sampleEdge = (x, y) => {
+    const i = (y * sw + x) * 4;
+    // 透明ピクセルは除外
+    if (data[i + 3] < 128) return;
+    r += data[i]; g += data[i + 1]; b += data[i + 2]; count++;
+  };
+  // 上辺・下辺
+  for (let x = 0; x < sw; x++) {
+    sampleEdge(x, 0);
+    sampleEdge(x, sh - 1);
+  }
+  // 左辺・右辺
+  for (let y = 0; y < sh; y++) {
+    sampleEdge(0, y);
+    sampleEdge(sw - 1, y);
+  }
+  if (count === 0) { showToast('色を拾えませんでした'); return; }
+
+  r = Math.round(r / count);
+  g = Math.round(g / count);
+  b = Math.round(b / count);
+  const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+
+  document.querySelectorAll('.color-swatch').forEach(b => b.classList.remove('active'));
+  bgColor = hex;
+  $('customColor').value = hex;
+  $('colorLabel').textContent = `馴染ませ ${hex}`;
+  drawAdjustPreview();
+  showToast(`端の色 ${hex} で馴染ませましたよ ✨`);
+}
+$('autoBlendBtn').addEventListener('click', autoBlend);
+
+// プレフィックスのワンクリックボタン
+document.querySelectorAll('.prefix-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $('filenamePrefix').value = btn.dataset.prefix;
+  });
+});
+
+function processFileManual(file, targetW, targetH, idx, total) {
+  return new Promise(async (resolve) => {
+    const img = await loadImage(file);
+
+    // ステージ表示サイズ（最大幅660pxに収める）
+    const maxStageW = 660;
+    const viewScale = Math.min(1, maxStageW / targetW);
+    const stageW = Math.round(targetW * viewScale);
+    const stageH = Math.round(targetH * viewScale);
+
+    // 初期スケール：画像全体が枠に「収まる」最小スケール（黒帯出ない最小値）
+    const fitScale = Math.max(targetW / img.width, targetH / img.height);
+
+    adjustState = {
+      img, targetW, targetH,
+      file, idx, total,
+      baseScale: fitScale,
+      scaleMul: 1, // ユーザーズーム倍率（1.0〜4.0）
+      offsetX: 0, // 画像中央からのオフセット（出力px換算）
+      offsetY: 0,
+      stageW, stageH, viewScale,
+      resolve,
+    };
+
+    $('adjustProgress').textContent = `${idx} / ${total} 枚目`;
+    $('adjustFileName').textContent = file.name;
+    $('zoomSlider').value = 100;
+    $('zoomLabel').textContent = '100%';
+
+    const canvas = $('adjustCanvas');
+    canvas.width = stageW;
+    canvas.height = stageH;
+
+    $('adjustModal').classList.add('show');
+    clampOffset();
+    drawAdjustPreview();
+  });
+}
+
+function drawAdjustPreview() {
+  const s = adjustState; if (!s) return;
+  const canvas = $('adjustCanvas');
+  const ctx = canvas.getContext('2d');
+  const { img, targetW, targetH, baseScale, scaleMul, offsetX, offsetY, viewScale } = s;
+
+  // 背景：透明選択時は市松模様、それ以外は選択色
+  if (bgColor === 'transparent') {
+    const size = 12;
+    for (let y = 0; y < canvas.height; y += size) {
+      for (let x = 0; x < canvas.width; x += size) {
+        ctx.fillStyle = ((x / size + y / size) % 2 === 0) ? '#e8e8e8' : '#ffffff';
+        ctx.fillRect(x, y, size, size);
+      }
+    }
+  } else {
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // 画像描画：出力px空間で考える→ステージ用にviewScale掛ける
+  const effScale = baseScale * scaleMul; // 元画像→出力pxの倍率
+  const drawW = img.width * effScale * viewScale;
+  const drawH = img.height * effScale * viewScale;
+  // 中央配置＋オフセット
+  const dx = (canvas.width - drawW) / 2 + offsetX * viewScale;
+  const dy = (canvas.height - drawH) / 2 + offsetY * viewScale;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+
+  // 枠の外を半透明にする演出（クロップ枠はステージ全体なのでガイド線のみ）
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
+}
+
+function clampOffset() {
+  const s = adjustState; if (!s) return;
+  const { img, targetW, targetH, baseScale, scaleMul } = s;
+  const effScale = baseScale * scaleMul;
+  const drawW = img.width * effScale;
+  const drawH = img.height * effScale;
+  // 画像が出力枠より大きい場合だけ動かせる
+  const maxX = Math.max(0, (drawW - targetW) / 2);
+  const maxY = Math.max(0, (drawH - targetH) / 2);
+  s.offsetX = Math.max(-maxX, Math.min(maxX, s.offsetX));
+  s.offsetY = Math.max(-maxY, Math.min(maxY, s.offsetY));
+}
+
+// ドラッグ操作
+(() => {
+  const canvas = $('adjustCanvas');
+  let dragging = false, startX = 0, startY = 0, baseOX = 0, baseOY = 0;
+  const onDown = (x, y) => {
+    if (!adjustState) return;
+    dragging = true; startX = x; startY = y;
+    baseOX = adjustState.offsetX; baseOY = adjustState.offsetY;
+  };
+  const onMove = (x, y) => {
+    if (!dragging || !adjustState) return;
+    const dx = (x - startX) / adjustState.viewScale;
+    const dy = (y - startY) / adjustState.viewScale;
+    adjustState.offsetX = baseOX + dx;
+    adjustState.offsetY = baseOY + dy;
+    clampOffset();
+    drawAdjustPreview();
+  };
+  const onUp = () => { dragging = false; };
+
+  canvas.addEventListener('mousedown', e => onDown(e.offsetX, e.offsetY));
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleAdj = canvas.width / rect.width;
+    onMove((e.clientX - rect.left) * scaleAdj, (e.clientY - rect.top) * scaleAdj);
+  });
+  window.addEventListener('mouseup', onUp);
+
+  canvas.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleAdj = canvas.width / rect.width;
+    onDown((e.touches[0].clientX - rect.left) * scaleAdj, (e.touches[0].clientY - rect.top) * scaleAdj);
+  });
+  canvas.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleAdj = canvas.width / rect.width;
+    onMove((e.touches[0].clientX - rect.left) * scaleAdj, (e.touches[0].clientY - rect.top) * scaleAdj);
+    e.preventDefault();
+  }, { passive: false });
+  canvas.addEventListener('touchend', onUp);
+})();
+
+$('zoomSlider').addEventListener('input', e => {
+  if (!adjustState) return;
+  adjustState.scaleMul = parseInt(e.target.value, 10) / 100;
+  $('zoomLabel').textContent = `${e.target.value}%`;
+  clampOffset();
+  drawAdjustPreview();
+});
+
+function resetAdjust() {
+  if (!adjustState) return;
+  adjustState.scaleMul = 1;
+  adjustState.offsetX = 0;
+  adjustState.offsetY = 0;
+  $('zoomSlider').value = 100;
+  $('zoomLabel').textContent = '100%';
+  drawAdjustPreview();
+}
+
+async function applyAdjust() {
+  const s = adjustState; if (!s) return;
+  const { img, targetW, targetH, baseScale, scaleMul, offsetX, offsetY, file } = s;
+
+  // 出力canvas作成
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  if (bgColor !== 'transparent') {
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, targetW, targetH);
+  }
+
+  const effScale = baseScale * scaleMul;
+  const drawW = img.width * effScale;
+  const drawH = img.height * effScale;
+  const dx = (targetW - drawW) / 2 + offsetX;
+  const dy = (targetH - drawH) / 2 + offsetY;
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+
+  // 圧縮（透明背景はPNG、それ以外はJPG）
+  const targetBytes = parseInt($('targetKB').value, 10) * 1024;
+  const isTransparent = (bgColor === 'transparent');
+  let blob, quality = 0.95;
+  if (isTransparent) {
+    blob = await canvasToBlob(canvas, 'image/png');
+  } else {
+    blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+    while (blob.size > targetBytes && quality > 0.3) {
+      quality -= 0.05;
+      blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+    }
+  }
+
+  const baseName = file.name.replace(/\.[^.]+$/, '');
+  const ext = isTransparent ? 'png' : 'jpg';
+  const prefix = $('filenamePrefix').value.trim();
+  const result = {
+    name: file.name,
+    outputName: `${prefix}${baseName}_${targetW}x${targetH}.${ext}`,
+    originalSize: file.size,
+    finalSize: blob.size,
+    blob,
+    status: blob.size <= targetBytes ? 'ok' : 'warn',
+    sizeStr: `${targetW}×${targetH}`,
+    quality,
+    originalDim: `${img.width}×${img.height}`,
+  };
+
+  $('adjustModal').classList.remove('show');
+  const resolve = s.resolve;
+  adjustState = null;
+  resolve(result);
+}
+
+function skipAdjust() {
+  if (!adjustState) return;
+  const resolve = adjustState.resolve;
+  $('adjustModal').classList.remove('show');
+  adjustState = null;
+  resolve(null);
+}
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('画像を読み込めませんでした'));
+      img.src = e.target.result;
+    };
+    reader.onerror = () => reject(new Error('ファイル読み込みエラー'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise(resolve => canvas.toBlob(resolve, type, quality));
+}
+
+// 中央クロップ＋リサイズしてcanvasを返す
+function cropResize(img, targetW, targetH) {
+  const srcRatio = img.width / img.height;
+  const dstRatio = targetW / targetH;
+
+  let sx, sy, sw, sh;
+  if (srcRatio > dstRatio) {
+    // 元が横長すぎ → 横を切る
+    sh = img.height;
+    sw = img.height * dstRatio;
+    sx = (img.width - sw) / 2;
+    sy = 0;
+  } else {
+    // 元が縦長すぎ → 縦を切る
+    sw = img.width;
+    sh = img.width / dstRatio;
+    sx = 0;
+    sy = (img.height - sh) / 2;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+  return canvas;
+}
+
+async function processFile(file, targetW, targetH) {
+  const targetBytes = parseInt($('targetKB').value, 10) * 1024;
+  const originalSize = file.size;
+  const baseName = file.name.replace(/\.[^.]+$/, '');
+
+  const img = await loadImage(file);
+  const canvas = cropResize(img, targetW, targetH);
+
+  // JPGで品質を下げながら目標KB以下に
+  let quality = 0.95;
+  let blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+  while (blob.size > targetBytes && quality > 0.3) {
+    quality -= 0.05;
+    blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+  }
+
+  const prefix = $('filenamePrefix').value.trim();
+  const outputName = `${prefix}${baseName}_${targetW}x${targetH}.jpg`;
+  const status = blob.size <= targetBytes ? 'ok' : 'warn';
+
+  return {
+    name: file.name,
+    outputName,
+    originalSize,
+    finalSize: blob.size,
+    blob,
+    status,
+    sizeStr: `${targetW}×${targetH}`,
+    quality,
+    originalDim: `${img.width}×${img.height}`,
+  };
+}
+
+function fmtKB(bytes) {
+  return (bytes / 1024).toFixed(0) + 'KB';
+}
+
+function renderResults() {
+  const list = $('resultList');
+  list.innerHTML = '';
+  results.forEach((r, idx) => {
+    const item = document.createElement('div');
+    item.className = 'result-item';
+
+    if (r.error) {
+      item.innerHTML = `
+        <div style="width:64px;height:36px;background:#fde;border-radius:4px;display:flex;align-items:center;justify-content:center;">⚠️</div>
+        <div class="info">
+          <div class="name">${escapeHtml(r.name)}</div>
+          <div class="stats" style="color:#c44;">エラー: ${escapeHtml(r.error)}</div>
+        </div>
+      `;
+    } else {
+      const url = URL.createObjectURL(r.blob);
+      const badgeClass = r.status === 'ok' ? 'ok' : 'warn';
+      const badgeText = r.status === 'ok' ? `✓ ${r.sizeStr}` : `⚠ ${r.sizeStr} (KB超)`;
+      item.innerHTML = `
+        <img class="thumb" src="${url}" alt="">
+        <div class="info">
+          <div class="name">${escapeHtml(r.outputName)}<span class="badge ${badgeClass}">${badgeText}</span></div>
+          <div class="stats">
+            ${r.originalDim} → ${r.sizeStr} ｜
+            ${fmtKB(r.originalSize)} → ${fmtKB(r.finalSize)} ｜
+            品質 ${Math.round(r.quality*100)}
+          </div>
+        </div>
+        <a class="dl" href="${url}" download="${escapeHtml(r.outputName)}">⬇ DL</a>
+      `;
+    }
+    list.appendChild(item);
+  });
+}
+
+async function downloadAll() {
+  const valid = results.filter(r => r.blob);
+  if (!valid.length) { showToast('保存できる画像がありません'); return; }
+  if (valid.length === 1) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(valid[0].blob);
+    a.download = valid[0].outputName;
+    a.click();
+    return;
+  }
+  // 複数→ZIP（JSZipをCDN読み込み）
+  if (!window.JSZip) {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+      s.onload = resolve; s.onerror = () => reject(new Error('JSZip読み込み失敗'));
+      document.head.appendChild(s);
+    });
+  }
+  const zip = new JSZip();
+  valid.forEach(r => zip.file(r.outputName, r.blob));
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `rakuten_banner_${Date.now()}.zip`;
+  a.click();
+  showToast('ZIPで保存しましたよ ✨');
+}
+
+function reset() {
+  results.length = 0;
+  renderResults();
+  $('actionBox').style.display = 'none';
+  $('progressBar').style.width = '0%';
+}
+
+// ==== 自動読み込み（Downloadsウォッチャー連携）====
+// watcher.py（localhost:8797）が検知した画像を受け取って自動で読み込む。
+// file:// で開いても http:// で開いても動く。ウォッチャー停止中は何もしない。
+{
+  const API_BASE = 'http://localhost:8797';
+  const autoBuffer = [];
+
+  async function pollPending() {
+    try {
+      const res = await fetch(`${API_BASE}/api/pending`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const items = await res.json();
+      for (const it of items) {
+        const r = await fetch(`${API_BASE}${it.url}`);
+        if (!r.ok) continue;
+        const blob = await r.blob();
+        autoBuffer.push(new File([blob], it.name, { type: blob.type || 'image/png' }));
+      }
+    } catch (e) { /* ウォッチャー未起動時は静かに無視 */ }
+  }
+
+  function tryFlush() {
+    // モーダル操作中は割り込まず、閉じたら次の画像を出す
+    const busy = $('sizeModal').classList.contains('show') || $('adjustModal').classList.contains('show');
+    if (!busy && autoBuffer.length) {
+      const files = autoBuffer.splice(0, autoBuffer.length);
+      showToast(`ダウンロードを検知しましたよ 📥（${files.length}枚）`);
+      prepareFiles(files);
+    }
+  }
+
+  setInterval(pollPending, 2000);
+  setInterval(tryFlush, 800);
+  pollPending();
+}
+</script>
+</body>
+</html>
